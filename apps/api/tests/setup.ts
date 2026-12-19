@@ -1,0 +1,10 @@
+process.env.NODE_ENV = 'test';
+process.env.API_PORT = '4000';
+process.env.API_URL = 'http://localhost:4000';
+process.env.FRONTEND_URL = 'http://localhost:3000';
+process.env.CORS_ORIGINS = 'http://localhost:3000';
+process.env.DATABASE_URL = 'mysql://root:@localhost:3306/lms_platform';
+process.env.SESSION_SECRET = 'test-session-secret-minimum-32-chars!!';
+process.env.JWT_SECRET = 'test-jwt-secret-minimum-32-characters!';
+process.env.JWT_REFRESH_SECRET = 'test-jwt-refresh-secret-min-32-chars!';
+process.env.ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';

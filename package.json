@@ -1,0 +1,29 @@
+{
+  "name": "lms-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Customizable LMS & Online Examination Platform",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @lms/shared --filter @lms/api --filter @lms/web dev",
+    "dev:web": "pnpm --filter @lms/web dev",
+    "dev:api": "pnpm --filter @lms/api dev",
+    "build": "pnpm --filter @lms/shared build && pnpm --filter @lms/api build && pnpm --filter @lms/web build",
+    "lint": "pnpm --filter @lms/shared lint && pnpm --filter @lms/api lint && pnpm --filter @lms/web lint",
+    "typecheck": "pnpm --filter @lms/shared typecheck && pnpm --filter @lms/api typecheck && pnpm --filter @lms/web typecheck",
+    "test": "pnpm --filter @lms/shared test && pnpm --filter @lms/api test && pnpm --filter @lms/web test",
+    "test:e2e": "pnpm --filter @lms/web test:e2e",
+    "db:generate": "pnpm --filter @lms/api db:generate",
+    "db:migrate": "pnpm --filter @lms/api db:migrate",
+    "db:migrate:deploy": "pnpm --filter @lms/api db:migrate:deploy",
+    "db:seed": "pnpm --filter @lms/api db:seed"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2"
+  }
+}

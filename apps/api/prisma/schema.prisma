@@ -1,0 +1,1279 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider          = "mysql"
+  url               = env("DATABASE_URL")
+  directUrl         = env("DIRECT_DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum CategoryTargetType {
+  COURSE
+  TEST_SERIES
+  BLOG
+  RESOURCE
+}
+
+enum PricingType {
+  FREE
+  PAID
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+  SCHEDULED
+  ARCHIVED
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  ALL_LEVELS
+}
+
+enum LessonType {
+  VIDEO
+  TEXT
+  PDF
+  DOWNLOADABLE
+  EXTERNAL_RESOURCE
+  ASSIGNMENT
+  PRACTICE_TEST
+}
+
+enum VideoProvider {
+  YOUTUBE
+  VIMEO
+  SELF_HOSTED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  REVOKED
+}
+
+enum TestType {
+  FULL_MOCK
+  SUBJECT_WISE
+  CHAPTER_WISE
+  TOPIC_WISE
+  PRACTICE
+  PREVIOUS_YEAR
+  DAILY_QUIZ
+  WEEKLY
+  MONTHLY
+}
+
+enum QuestionType {
+  SINGLE_MCQ
+  MULTI_MCQ
+  TRUE_FALSE
+  FILL_BLANK
+  NUMERICAL
+  MATCH_FOLLOWING
+  PASSAGE_BASED
+}
+
+enum QuestionDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  AUTO_SUBMITTED
+  EVALUATED
+  CANCELLED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentGatewayProvider {
+  RAZORPAY
+  PHONEPE
+  CASHFREE
+  PAYU
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum RefundStatus {
+  REQUESTED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum ProductType {
+  COURSE
+  TEST_SERIES
+}
+
+enum SmtpProvider {
+  GMAIL
+  BREVO
+  SENDGRID
+  CUSTOM
+}
+
+enum SmtpEncryption {
+  TLS
+  SSL
+  NONE
+}
+
+enum EmailLogStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+enum MenuLocation {
+  HEADER
+  FOOTER
+  SIDEBAR
+}
+
+enum MediaType {
+  IMAGE
+  PDF
+  VIDEO
+  DOCUMENT
+  OTHER
+}
+
+// =============================================================================
+// 1. IDENTITY, SESSIONS & RBAC
+// =============================================================================
+
+model User {
+  id                  String     @id @default(cuid())
+  fullName            String     @db.VarChar(150)
+  email               String     @unique @db.VarChar(191)
+  phone               String?    @db.VarChar(30)
+  passwordHash        String     @db.VarChar(255)
+  avatarUrl           String?    @db.VarChar(500)
+  status              UserStatus @default(PENDING_VERIFICATION)
+  emailVerifiedAt     DateTime?
+  lastLoginAt         DateTime?
+  failedLoginAttempts Int        @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+  deletedAt           DateTime?
+
+  roles                   UserRole[]
+  studentProfile          StudentProfile?
+  instructorProfile       InstructorProfile?
+  sessions                Session[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+  courseEnrollments       CourseEnrollment[]
+  lessonProgress          LessonProgress[]
+  assignmentSubmissions   AssignmentSubmission[]
+  testAttempts            TestAttempt[]
+  certificates            Certificate[]
+  orders                  Order[]
+  couponUsages            CouponUsage[]
+  notifications           Notification[]
+  auditLogs               AuditLog[]
+  uploadedMedia           Media[]
+  authoredBlogs           Blog[]
+
+  @@index([phone])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  code        String   @unique @db.VarChar(60)
+  name        String   @db.VarChar(100)
+  description String?  @db.VarChar(255)
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique @db.VarChar(100)
+  name        String   @db.VarChar(120)
+  module      String   @db.VarChar(80)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now())
+
+  roles RolePermission[]
+
+  @@index([module])
+}
+
+model UserRole {
+  id        String   @id @default(cuid())
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+}
+
+model RolePermission {
+  id           String   @id @default(cuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model StudentProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  classGrade      String?  @db.VarChar(80)
+  academicSession String?  @db.VarChar(80)
+  board           String?  @db.VarChar(120)
+  schoolName      String?  @db.VarChar(191)
+  city            String?  @db.VarChar(100)
+  state           String?  @db.VarChar(100)
+  displayName     String?  @db.VarChar(100)
+  termsAcceptedAt DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model InstructorProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  headline      String?  @db.VarChar(191)
+  bio           String?  @db.Text
+  socialLinks   Json?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courses    Course[]
+  testSeries TestSeries[]
+}
+
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String    @unique @db.VarChar(191)
+  userAgent        String?   @db.VarChar(500)
+  ipAddress        String?   @db.VarChar(64)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(191)
+  otpCode   String?   @db.VarChar(16)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(191)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// =============================================================================
+// 2. TAXONOMY (CATEGORIES, SUBJECTS, TOPICS)
+// =============================================================================
+
+model Category {
+  id              String             @id @default(cuid())
+  name            String             @db.VarChar(150)
+  slug            String             @db.VarChar(191)
+  targetType      CategoryTargetType
+  description     String?            @db.Text
+  imageUrl        String?            @db.VarChar(500)
+  icon            String?            @db.VarChar(100)
+  parentId        String?
+  displayOrder    Int                @default(0)
+  isActive        Boolean            @default(true)
+  seoTitle        String?            @db.VarChar(191)
+  metaDescription String?            @db.VarChar(320)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  deletedAt       DateTime?
+
+  parent          Category?    @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children        Category[]   @relation("CategoryHierarchy")
+  courses         Course[]     @relation("CoursePrimaryCategory")
+  subCourses      Course[]     @relation("CourseSubCategory")
+  testSeries      TestSeries[] @relation("TestSeriesPrimaryCategory")
+  subTestSeries   TestSeries[] @relation("TestSeriesSubCategory")
+
+  @@unique([slug, targetType])
+  @@index([parentId])
+  @@index([targetType, isActive])
+}
+
+model Subject {
+  id          String    @id @default(cuid())
+  name        String    @db.VarChar(150)
+  slug        String    @unique @db.VarChar(191)
+  description String?   @db.Text
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  topics       Topic[]
+  questions    Question[]
+  testSections TestSection[]
+  testSeries   TestSeries[]
+}
+
+model Topic {
+  id          String    @id @default(cuid())
+  subjectId   String
+  name        String    @db.VarChar(150)
+  slug        String    @db.VarChar(191)
+  description String?   @db.Text
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  subject   Subject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  questions Question[]
+
+  @@unique([subjectId, slug])
+  @@index([subjectId])
+}
+
+// =============================================================================
+// 3. COURSES & LMS CURRICULUM
+// =============================================================================
+
+model Course {
+  id                    String          @id @default(cuid())
+  title                 String          @db.VarChar(200)
+  slug                  String          @unique @db.VarChar(191)
+  shortDescription      String?         @db.Text
+  fullDescription       String?         @db.LongText
+  featuredImageUrl      String?         @db.VarChar(500)
+  thumbnailUrl          String?         @db.VarChar(500)
+  previewVideoUrl       String?         @db.VarChar(500)
+  instructorId          String?
+  categoryId            String?
+  subcategoryId         String?
+  classGrade            String?         @db.VarChar(80)
+  academicSession       String?         @db.VarChar(80)
+  language              String          @default("English") @db.VarChar(60)
+  difficulty            DifficultyLevel @default(ALL_LEVELS)
+  durationText          String?         @db.VarChar(80)
+  validityDays          Int?
+  requirements          Json?
+  learningOutcomes      Json?
+  whatStudentsWillLearn Json?
+  syllabus              Json?
+  faqs                  Json?
+  tags                  Json?
+  pricingType           PricingType     @default(FREE)
+  regularPrice          Decimal         @default(0) @db.Decimal(12, 2)
+  salePrice             Decimal?        @db.Decimal(12, 2)
+  discountPercentage    Decimal?        @db.Decimal(5, 2)
+  taxPercentage         Decimal         @default(0) @db.Decimal(5, 2)
+  currency              String          @default("INR") @db.VarChar(10)
+  certificateEnabled    Boolean         @default(false)
+  certificateTemplateId String?
+  seoTitle              String?         @db.VarChar(191)
+  metaDescription       String?         @db.VarChar(320)
+  metaKeywords          String?         @db.VarChar(300)
+  status                PublishStatus   @default(DRAFT)
+  publishedAt           DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  deletedAt             DateTime?
+
+  instructor          InstructorProfile?   @relation(fields: [instructorId], references: [id], onDelete: SetNull)
+  category            Category?            @relation("CoursePrimaryCategory", fields: [categoryId], references: [id], onDelete: SetNull)
+  subcategory         Category?            @relation("CourseSubCategory", fields: [subcategoryId], references: [id], onDelete: SetNull)
+  certificateTemplate CertificateTemplate? @relation(fields: [certificateTemplateId], references: [id], onDelete: SetNull)
+  modules             CourseModule[]
+  enrollments         CourseEnrollment[]
+  assignments         Assignment[]
+  certificates        Certificate[]
+
+  @@index([status, publishedAt])
+  @@index([categoryId])
+  @@index([instructorId])
+}
+
+model CourseModule {
+  id           String   @id @default(cuid())
+  courseId     String
+  title        String   @db.VarChar(200)
+  description  String?  @db.Text
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  course  Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons CourseLesson[]
+
+  @@index([courseId, displayOrder])
+}
+
+model CourseLesson {
+  id               String         @id @default(cuid())
+  moduleId         String
+  title            String         @db.VarChar(200)
+  description      String?        @db.Text
+  lessonType       LessonType
+  videoProvider    VideoProvider?
+  videoReference   String?        @db.VarChar(500)
+  textContent      String?        @db.LongText
+  durationSeconds  Int?
+  displayOrder     Int            @default(0)
+  isFreePreview    Boolean        @default(false)
+  isMandatory      Boolean        @default(true)
+  allowDownload    Boolean        @default(false)
+  availableFrom    DateTime?
+  linkedTestId     String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  module     CourseModule     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  resources  LessonResource[]
+  progress   LessonProgress[]
+  assignment Assignment?
+
+  @@index([moduleId, displayOrder])
+}
+
+model LessonResource {
+  id           String   @id @default(cuid())
+  lessonId     String
+  title        String   @db.VarChar(200)
+  fileUrl      String   @db.VarChar(500)
+  mimeType     String?  @db.VarChar(120)
+  fileSize     Int?
+  isDownloadable Boolean @default(true)
+  createdAt    DateTime @default(now())
+
+  lesson CourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId])
+}
+
+model CourseEnrollment {
+  id               String           @id @default(cuid())
+  userId           String
+  courseId         String
+  orderId          String?
+  status           EnrollmentStatus @default(ACTIVE)
+  progressPercent  Decimal          @default(0) @db.Decimal(5, 2)
+  enrolledAt       DateTime         @default(now())
+  expiresAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course         Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessonProgress LessonProgress[]
+
+  @@unique([userId, courseId])
+  @@index([courseId, status])
+}
+
+model LessonProgress {
+  id             String    @id @default(cuid())
+  enrollmentId   String
+  userId         String
+  lessonId       String
+  isCompleted    Boolean   @default(false)
+  watchedSeconds Int       @default(0)
+  completedAt    DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  enrollment CourseEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson     CourseLesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([enrollmentId, lessonId])
+  @@index([userId, lessonId])
+}
+
+model Assignment {
+  id           String    @id @default(cuid())
+  courseId     String
+  lessonId     String?   @unique
+  title        String    @db.VarChar(200)
+  instructions String    @db.LongText
+  maxMarks     Decimal   @default(100) @db.Decimal(8, 2)
+  dueDate      DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  course      Course                 @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lesson      CourseLesson?          @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  submissions AssignmentSubmission[]
+
+  @@index([courseId])
+}
+
+model AssignmentSubmission {
+  id           String    @id @default(cuid())
+  assignmentId String
+  userId       String
+  submissionText String? @db.LongText
+  attachmentUrl String?  @db.VarChar(500)
+  marksObtained Decimal? @db.Decimal(8, 2)
+  feedback     String?   @db.Text
+  submittedAt  DateTime  @default(now())
+  gradedAt     DateTime?
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, userId])
+  @@index([userId])
+}
+
+// =============================================================================
+// 4. ONLINE TEST SERIES & EXAMINATION ENGINE
+// =============================================================================
+
+model TestSeries {
+  id                    String          @id @default(cuid())
+  title                 String          @db.VarChar(200)
+  slug                  String          @unique @db.VarChar(191)
+  description           String?         @db.LongText
+  thumbnailUrl          String?         @db.VarChar(500)
+  categoryId            String?
+  subcategoryId         String?
+  subjectId             String?
+  instructorId          String?
+  classGrade            String?         @db.VarChar(80)
+  academicSession       String?         @db.VarChar(80)
+  examType              String?         @db.VarChar(100)
+  language              String          @default("English") @db.VarChar(60)
+  difficulty            DifficultyLevel @default(ALL_LEVELS)
+  totalTests            Int             @default(0)
+  validityDays          Int?
+  instructions          String?         @db.LongText
+  pricingType           PricingType     @default(FREE)
+  regularPrice          Decimal         @default(0) @db.Decimal(12, 2)
+  salePrice             Decimal?        @db.Decimal(12, 2)
+  discountPercentage    Decimal?        @db.Decimal(5, 2)
+  currency              String          @default("INR") @db.VarChar(10)
+  certificateEnabled    Boolean         @default(false)
+  certificateTemplateId String?
+  seoTitle              String?         @db.VarChar(191)
+  metaDescription       String?         @db.VarChar(320)
+  status                PublishStatus   @default(DRAFT)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  deletedAt             DateTime?
+
+  category            Category?              @relation("TestSeriesPrimaryCategory", fields: [categoryId], references: [id], onDelete: SetNull)
+  subcategory         Category?              @relation("TestSeriesSubCategory", fields: [subcategoryId], references: [id], onDelete: SetNull)
+  subject             Subject?               @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  instructor          InstructorProfile?     @relation(fields: [instructorId], references: [id], onDelete: SetNull)
+  certificateTemplate CertificateTemplate?   @relation(fields: [certificateTemplateId], references: [id], onDelete: SetNull)
+  tests               Test[]
+  enrollments         TestSeriesEnrollment[]
+  certificates        Certificate[]
+
+  @@index([status, categoryId])
+}
+
+model TestSeriesEnrollment {
+  id           String           @id @default(cuid())
+  userId       String
+  testSeriesId String
+  orderId      String?
+  status       EnrollmentStatus @default(ACTIVE)
+  enrolledAt   DateTime         @default(now())
+  expiresAt    DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  testSeries TestSeries @relation(fields: [testSeriesId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, testSeriesId])
+  @@index([testSeriesId, status])
+}
+
+model Test {
+  id                    String        @id @default(cuid())
+  testSeriesId          String?
+  title                 String        @db.VarChar(200)
+  slug                  String        @unique @db.VarChar(191)
+  testType              TestType      @default(FULL_MOCK)
+  instructions          String?       @db.LongText
+  totalQuestions        Int           @default(0)
+  durationMinutes       Int
+  maximumMarks          Decimal       @db.Decimal(8, 2)
+  passingMarks          Decimal       @db.Decimal(8, 2)
+  defaultPositiveMarks  Decimal       @default(1) @db.Decimal(6, 2)
+  defaultNegativeMarks  Decimal       @default(0) @db.Decimal(6, 2)
+  shuffleQuestions      Boolean       @default(false)
+  shuffleOptions        Boolean       @default(false)
+  questionsPerPage      Int           @default(1)
+  attemptLimit          Int           @default(1)
+  startsAt              DateTime?
+  endsAt                DateTime?
+  resultPublishAt       DateTime?
+  immediateResult       Boolean       @default(true)
+  allowAnswerChange     Boolean       @default(true)
+  allowMarkForReview    Boolean       @default(true)
+  isFree                Boolean       @default(false)
+  status                PublishStatus @default(DRAFT)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  deletedAt             DateTime?
+
+  testSeries    TestSeries?    @relation(fields: [testSeriesId], references: [id], onDelete: SetNull)
+  sections      TestSection[]
+  testQuestions TestQuestion[]
+  attempts      TestAttempt[]
+
+  @@index([testSeriesId, status])
+}
+
+model TestSection {
+  id              String   @id @default(cuid())
+  testId          String
+  subjectId       String?
+  title           String   @db.VarChar(150)
+  durationMinutes Int?
+  maxMarks        Decimal? @db.Decimal(8, 2)
+  displayOrder    Int      @default(0)
+
+  test          Test           @relation(fields: [testId], references: [id], onDelete: Cascade)
+  subject       Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  testQuestions TestQuestion[]
+
+  @@index([testId, displayOrder])
+}
+
+model Question {
+  id               String             @id @default(cuid())
+  subjectId        String?
+  topicId          String?
+  questionType     QuestionType
+  difficulty       QuestionDifficulty @default(MEDIUM)
+  questionText     String             @db.LongText
+  imageUrl         String?            @db.VarChar(500)
+  passageText      String?            @db.LongText
+  correctAnswer    Json
+  explanation      String?            @db.LongText
+  marks            Decimal            @default(1) @db.Decimal(6, 2)
+  negativeMarks    Decimal            @default(0) @db.Decimal(6, 2)
+  language         String             @default("English") @db.VarChar(60)
+  isActive         Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  deletedAt        DateTime?
+
+  subject       Subject?            @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic         Topic?              @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  options       QuestionOption[]
+  tags          QuestionTagMap[]
+  testQuestions TestQuestion[]
+  attemptAnswers TestAttemptAnswer[]
+
+  @@index([subjectId, topicId, difficulty])
+}
+
+model QuestionOption {
+  id           String   @id @default(cuid())
+  questionId   String
+  optionKey    String   @db.VarChar(16)
+  optionText   String   @db.Text
+  imageUrl     String?  @db.VarChar(500)
+  isCorrect    Boolean  @default(false)
+  displayOrder Int      @default(0)
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId, displayOrder])
+}
+
+model QuestionTag {
+  id   String @id @default(cuid())
+  name String @unique @db.VarChar(80)
+  slug String @unique @db.VarChar(100)
+
+  questions QuestionTagMap[]
+}
+
+model QuestionTagMap {
+  questionId String
+  tagId      String
+
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  tag      QuestionTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, tagId])
+}
+
+model TestQuestion {
+  id            String   @id @default(cuid())
+  testId        String
+  sectionId     String?
+  questionId    String
+  marksOverride Decimal? @db.Decimal(6, 2)
+  negOverride   Decimal? @db.Decimal(6, 2)
+  displayOrder  Int      @default(0)
+
+  test     Test         @relation(fields: [testId], references: [id], onDelete: Cascade)
+  section  TestSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  question Question     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([testId, questionId])
+  @@index([testId, displayOrder])
+}
+
+model TestAttempt {
+  id             String        @id @default(cuid())
+  testId         String
+  userId         String
+  attemptNumber  Int           @default(1)
+  status         AttemptStatus @default(IN_PROGRESS)
+  startedAt      DateTime      @default(now())
+  serverDeadline DateTime
+  submittedAt    DateTime?
+  questionOrder  Json?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  test    Test                @relation(fields: [testId], references: [id], onDelete: Cascade)
+  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers TestAttemptAnswer[]
+  result  TestResult?
+
+  @@unique([testId, userId, attemptNumber])
+  @@index([userId, status])
+  @@index([serverDeadline])
+}
+
+model TestAttemptAnswer {
+  id               String   @id @default(cuid())
+  attemptId        String
+  questionId       String
+  selectedAnswer   Json?
+  isMarkedForReview Boolean @default(false)
+  timeSpentSeconds Int      @default(0)
+  isCorrect        Boolean?
+  marksAwarded     Decimal? @db.Decimal(6, 2)
+  updatedAt        DateTime @updatedAt
+
+  attempt  TestAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+}
+
+model TestResult {
+  id                  String   @id @default(cuid())
+  attemptId           String   @unique
+  totalQuestions      Int
+  correctCount        Int
+  incorrectCount      Int
+  unattemptedCount    Int
+  totalMarks          Decimal  @db.Decimal(8, 2)
+  marksObtained       Decimal  @db.Decimal(8, 2)
+  accuracyPercent     Decimal  @db.Decimal(5, 2)
+  percentageScore     Decimal  @db.Decimal(5, 2)
+  timeTakenSeconds    Int
+  rank                Int?
+  isPassed            Boolean
+  subjectBreakdown    Json?
+  topicBreakdown      Json?
+  publishedAt         DateTime @default(now())
+
+  attempt TestAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([marksObtained])
+}
+
+// =============================================================================
+// 5. CERTIFICATES
+// =============================================================================
+
+model CertificateTemplate {
+  id            String   @id @default(cuid())
+  name          String   @db.VarChar(150)
+  logoUrl       String?  @db.VarChar(500)
+  signatureUrl  String?  @db.VarChar(500)
+  backgroundUrl String?  @db.VarChar(500)
+  layoutConfig  Json
+  validityDays  Int?
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  courses      Course[]
+  testSeries   TestSeries[]
+  certificates Certificate[]
+}
+
+model Certificate {
+  id                String    @id @default(cuid())
+  certificateNumber String    @unique @db.VarChar(100)
+  userId            String
+  templateId        String
+  courseId          String?
+  testSeriesId      String?
+  issuedAt          DateTime  @default(now())
+  expiresAt         DateTime?
+  metadata          Json?
+
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template   CertificateTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  course     Course?             @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  testSeries TestSeries?         @relation(fields: [testSeriesId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+// =============================================================================
+// 6. ORDERS, PAYMENTS, REFUNDS & COUPONS
+// =============================================================================
+
+model Coupon {
+  id                  String       @id @default(cuid())
+  code                String       @unique @db.VarChar(64)
+  discountType        DiscountType
+  discountValue       Decimal      @db.Decimal(12, 2)
+  minOrderAmount      Decimal?     @db.Decimal(12, 2)
+  maxDiscountAmount   Decimal?     @db.Decimal(12, 2)
+  usageLimit          Int?
+  perStudentLimit     Int          @default(1)
+  usedCount           Int          @default(0)
+  applicableScope     String       @default("SITE_WIDE") @db.VarChar(40)
+  applicableProductIds Json?
+  startsAt            DateTime?
+  expiresAt           DateTime?
+  isActive            Boolean      @default(true)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  usages CouponUsage[]
+  orders Order[]
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  orderNumber    String      @unique @db.VarChar(64)
+  userId         String
+  couponId       String?
+  subtotalAmount Decimal     @db.Decimal(12, 2)
+  discountAmount Decimal     @default(0) @db.Decimal(12, 2)
+  taxAmount      Decimal     @default(0) @db.Decimal(12, 2)
+  totalAmount    Decimal     @db.Decimal(12, 2)
+  currency       String      @default("INR") @db.VarChar(10)
+  status         OrderStatus @default(PENDING)
+  paidAt         DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  coupon   Coupon?       @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+  payments Payment[]
+  usages   CouponUsage[]
+
+  @@index([userId, status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id          String      @id @default(cuid())
+  orderId     String
+  productType ProductType
+  productId   String      @db.VarChar(100)
+  title       String      @db.VarChar(200)
+  unitPrice   Decimal     @db.Decimal(12, 2)
+  taxAmount   Decimal     @default(0) @db.Decimal(12, 2)
+  totalPrice  Decimal     @db.Decimal(12, 2)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([productType, productId])
+}
+
+model CouponUsage {
+  id        String   @id @default(cuid())
+  couponId  String
+  userId    String
+  orderId   String
+  usedAt    DateTime @default(now())
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order  Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([couponId, orderId])
+  @@index([couponId, userId])
+}
+
+model PaymentGatewayConfig {
+  id                   String                 @id @default(cuid())
+  provider             PaymentGatewayProvider @unique
+  isEnabled            Boolean                @default(false)
+  isLiveMode           Boolean                @default(false)
+  encryptedCredentials String                 @db.Text
+  displayOrder         Int                    @default(0)
+  updatedAt            DateTime               @updatedAt
+}
+
+model Payment {
+  id                   String                 @id @default(cuid())
+  orderId              String
+  provider             PaymentGatewayProvider
+  gatewayOrderId       String?                @db.VarChar(191)
+  gatewayTransactionId String?                @db.VarChar(191)
+  amount               Decimal                @db.Decimal(12, 2)
+  currency             String                 @default("INR") @db.VarChar(10)
+  status               PaymentStatus          @default(INITIATED)
+  gatewayPayload       Json?
+  verifiedAt           DateTime?
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  refunds Refund[]
+
+  @@index([orderId])
+  @@index([gatewayTransactionId])
+}
+
+model Refund {
+  id              String       @id @default(cuid())
+  paymentId       String
+  amount          Decimal      @db.Decimal(12, 2)
+  reason          String?      @db.VarChar(255)
+  gatewayRefundId String?      @db.VarChar(191)
+  status          RefundStatus @default(REQUESTED)
+  processedAt     DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+}
+
+model PaymentWebhookEvent {
+  id             String                 @id @default(cuid())
+  provider       PaymentGatewayProvider
+  eventId        String                 @db.VarChar(191)
+  eventType      String                 @db.VarChar(120)
+  signatureValid Boolean
+  payload        Json
+  processedAt    DateTime?
+  createdAt      DateTime               @default(now())
+
+  @@unique([provider, eventId])
+}
+
+// =============================================================================
+// 7. EMAIL & NOTIFICATIONS
+// =============================================================================
+
+model EmailConfiguration {
+  id                   String         @id @default(cuid())
+  provider             SmtpProvider   @default(CUSTOM)
+  isEnabled            Boolean        @default(false)
+  host                 String         @db.VarChar(191)
+  port                 Int
+  username             String         @db.VarChar(191)
+  encryptedPassword    String         @db.Text
+  encryption           SmtpEncryption @default(TLS)
+  fromName             String         @db.VarChar(150)
+  fromEmail            String         @db.VarChar(191)
+  replyToEmail         String?        @db.VarChar(191)
+  lastTestedAt         DateTime?
+  lastTestSuccess      Boolean?
+  lastTestError        String?        @db.Text
+  updatedAt            DateTime       @updatedAt
+}
+
+model EmailTemplate {
+  id        String   @id @default(cuid())
+  code      String   @unique @db.VarChar(100)
+  name      String   @db.VarChar(150)
+  subject   String   @db.VarChar(255)
+  htmlBody  String   @db.LongText
+  textBody  String   @db.LongText
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model EmailLog {
+  id           String         @id @default(cuid())
+  templateCode String?        @db.VarChar(100)
+  toEmail      String         @db.VarChar(191)
+  subject      String         @db.VarChar(255)
+  status       EmailLogStatus @default(QUEUED)
+  attempts     Int            @default(0)
+  errorMessage String?        @db.Text
+  sentAt       DateTime?
+  createdAt    DateTime       @default(now())
+
+  @@index([status, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String?
+  title     String    @db.VarChar(200)
+  message   String    @db.Text
+  type      String    @default("INFO") @db.VarChar(50)
+  linkUrl   String?   @db.VarChar(500)
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+// =============================================================================
+// 8. CMS: PAGES, MENUS, MEDIA, BLOGS
+// =============================================================================
+
+model Page {
+  id              String        @id @default(cuid())
+  title           String        @db.VarChar(200)
+  slug            String        @unique @db.VarChar(191)
+  isHomepage      Boolean       @default(false)
+  status          PublishStatus @default(DRAFT)
+  publishedAt     DateTime?
+  scheduledAt     DateTime?
+  customCss       String?       @db.LongText
+  seoTitle        String?       @db.VarChar(191)
+  metaDescription String?       @db.VarChar(320)
+  metaKeywords    String?       @db.VarChar(300)
+  canonicalUrl    String?       @db.VarChar(500)
+  ogTitle         String?       @db.VarChar(191)
+  ogDescription   String?       @db.VarChar(320)
+  ogImage         String?       @db.VarChar(500)
+  robotsIndex     Boolean       @default(true)
+  robotsFollow    Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  sections PageSection[]
+
+  @@index([isHomepage, status])
+}
+
+model PageSection {
+  id           String   @id @default(cuid())
+  pageId       String
+  blockType    String   @db.VarChar(64)
+  title        String?  @db.VarChar(200)
+  isEnabled    Boolean  @default(true)
+  displayOrder Int      @default(0)
+  config       Json
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  page Page @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, displayOrder])
+}
+
+model Menu {
+  id        String       @id @default(cuid())
+  name      String       @db.VarChar(120)
+  slug      String       @unique @db.VarChar(120)
+  location  MenuLocation
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  items MenuItem[]
+
+  @@index([location, isActive])
+}
+
+model MenuItem {
+  id           String   @id @default(cuid())
+  menuId       String
+  parentId     String?
+  label        String   @db.VarChar(120)
+  url          String   @db.VarChar(500)
+  target       String   @default("_self") @db.VarChar(16)
+  isMegaMenu   Boolean  @default(false)
+  displayOrder Int      @default(0)
+
+  menu     Menu       @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  parent   MenuItem?  @relation("MenuItemHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children MenuItem[] @relation("MenuItemHierarchy")
+
+  @@index([menuId, displayOrder])
+}
+
+model Media {
+  id           String    @id @default(cuid())
+  fileName     String    @db.VarChar(255)
+  originalName String    @db.VarChar(255)
+  mimeType     String    @db.VarChar(120)
+  mediaType    MediaType
+  sizeBytes    Int
+  storageKey   String    @db.VarChar(500)
+  publicUrl    String    @db.VarChar(500)
+  altText      String?   @db.VarChar(255)
+  uploadedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([mediaType, createdAt])
+}
+
+model BlogCategory {
+  id          String   @id @default(cuid())
+  name        String   @db.VarChar(120)
+  slug        String   @unique @db.VarChar(150)
+  description String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  blogs Blog[]
+}
+
+model Blog {
+  id              String        @id @default(cuid())
+  categoryId      String?
+  authorId        String?
+  title           String        @db.VarChar(200)
+  slug            String        @unique @db.VarChar(191)
+  excerpt         String?       @db.Text
+  content         String        @db.LongText
+  featuredImage   String?       @db.VarChar(500)
+  status          PublishStatus @default(DRAFT)
+  publishedAt     DateTime?
+  seoTitle        String?       @db.VarChar(191)
+  metaDescription String?       @db.VarChar(320)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  category BlogCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  author   User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([status, publishedAt])
+}
+
+// =============================================================================
+// 9. SETTINGS & AUDIT LOGS
+// =============================================================================
+
+model SiteSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique @db.VarChar(150)
+  group     String   @db.VarChar(60)
+  value     Json
+  isPublic  Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@index([group, isPublic])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String   @db.VarChar(120)
+  entityType String   @db.VarChar(80)
+  entityId   String?  @db.VarChar(100)
+  ipAddress  String?  @db.VarChar(64)
+  userAgent  String?  @db.VarChar(500)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+}
