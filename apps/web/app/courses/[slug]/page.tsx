@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { CourseDetail, PublicSiteConfig } from '@lms/shared';
+import { isSameDomainApi } from '@/lib/apiClient';
+import { ensureInProcessApi } from '@/lib/inProcessApi';
 import { fetchPublicCourseBySlug } from '@/services/courses.service';
 import { fetchPublicSiteConfig } from '@/services/publicSite.service';
 import { PublicShell } from '@/components/layout/PublicShell';
@@ -12,6 +14,9 @@ async function loadCourse(slug: string): Promise<{
   config: PublicSiteConfig | null;
   course: CourseDetail | null;
 }> {
+  if (isSameDomainApi()) {
+    await ensureInProcessApi();
+  }
   const [configResult, courseResult] = await Promise.allSettled([
     fetchPublicSiteConfig(),
     fetchPublicCourseBySlug(slug),

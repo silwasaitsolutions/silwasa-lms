@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { PublicPageSummary, PublicSiteConfig } from '@lms/shared';
+import { isSameDomainApi } from '@/lib/apiClient';
+import { ensureInProcessApi } from '@/lib/inProcessApi';
 import { fetchPublicPageBySlug, fetchPublicSiteConfig } from '@/services/publicSite.service';
 import { PublicShell } from '@/components/layout/PublicShell';
 import { PageBlockRenderer } from '@/components/blocks/PageBlockRenderer';
@@ -12,6 +14,9 @@ async function loadPageData(slug: string): Promise<{
   config: PublicSiteConfig | null;
   page: PublicPageSummary | null;
 }> {
+  if (isSameDomainApi()) {
+    await ensureInProcessApi();
+  }
   const [configResult, pageResult] = await Promise.allSettled([
     fetchPublicSiteConfig(),
     fetchPublicPageBySlug(slug),

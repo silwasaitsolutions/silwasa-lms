@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { PublicSiteConfig } from '@lms/shared';
 import { AlertTriangle } from 'lucide-react';
+import { isSameDomainApi } from '@/lib/apiClient';
+import { ensureInProcessApi } from '@/lib/inProcessApi';
 import { fetchPublicSiteConfig } from '@/services/publicSite.service';
 import { PublicShell } from '@/components/layout/PublicShell';
 import { PageBlockRenderer } from '@/components/blocks/PageBlockRenderer';
@@ -15,6 +17,15 @@ async function loadPublicConfig(): Promise<{
   errorMessage: string | null;
 }> {
   try {
+    if (isSameDomainApi()) {
+      const apiStatus = await ensureInProcessApi();
+      if (!apiStatus.ok) {
+        return {
+          config: null,
+          errorMessage: apiStatus.reason || 'Express API service is unavailable.',
+        };
+      }
+    }
     const config = await fetchPublicSiteConfig();
     return { config, errorMessage: null };
   } catch (error) {

@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^4.1.3",
+    "@lms/api": "workspace:*",
     "@lms/shared": "workspace:*",
     "@radix-ui/react-separator": "^1.1.2",
     "@radix-ui/react-slot": "^1.1.2",
