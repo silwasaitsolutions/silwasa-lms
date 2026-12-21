@@ -2,8 +2,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { PublicSiteConfig } from '@lms/shared';
 import { AlertTriangle } from 'lucide-react';
-import { isSameDomainApi } from '@/lib/apiClient';
-import { ensureEmbeddedApiRunning } from '@/lib/embeddedApi';
 import { fetchPublicSiteConfig } from '@/services/publicSite.service';
 import { PublicShell } from '@/components/layout/PublicShell';
 import { PageBlockRenderer } from '@/components/blocks/PageBlockRenderer';
@@ -17,15 +15,6 @@ async function loadPublicConfig(): Promise<{
   errorMessage: string | null;
 }> {
   try {
-    if (isSameDomainApi()) {
-      const apiStatus = await ensureEmbeddedApiRunning();
-      if (!apiStatus.ok) {
-        return {
-          config: null,
-          errorMessage: apiStatus.reason || 'Embedded Express API is unavailable.',
-        };
-      }
-    }
     const config = await fetchPublicSiteConfig();
     return { config, errorMessage: null };
   } catch (error) {

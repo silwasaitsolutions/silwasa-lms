@@ -62,20 +62,21 @@ pnpm test:e2e    # Playwright Chromium browser test suite
    - `NEXT_PUBLIC_API_URL=https://api.yourdomain.com/api/v1`
 
 ### B. Same-Domain Single-Server Deployment (e.g., Hostinger Node.js Web App)
-You can run **both** the Next.js frontend (`apps/web`) and Express REST API (`apps/api`) on the **exact same domain**:
-1. In Hostinger, configure your MySQL database and set environment variables (for example on `https://yourdomain.com`):
+You can run **both** the Express REST API and Next.js frontend in **one combined Node.js server** ([server.mjs](file:///e:/lms/server.mjs)) on the **exact same domain**:
+1. In Hostinger, select **Express.js** / **Node.js** (not the Next.js standalone preset):
+   - **Root directory**: `./`
+   - **Build command**: `pnpm run build`
+   - **Entry file / Start command**: `server.mjs` (or `pnpm start`)
+2. Configure environment variables (for example on `https://yourdomain.com`):
    - `NODE_ENV="production"`
    - `DATABASE_URL="mysql://..."`
-   - `API_PORT="4000"`
    - `API_URL="https://yourdomain.com"`
    - `NEXT_PUBLIC_APP_URL="https://yourdomain.com"`
    - `NEXT_PUBLIC_API_URL="https://yourdomain.com/api/v1"`
    - `FRONTEND_URL="https://yourdomain.com"`
    - `CORS_ORIGINS="https://yourdomain.com"`
    - Strong random `SESSION_SECRET`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, and 64-hex `ENCRYPTION_KEY`.
-2. Build and start either from the repository root (`pnpm build` + `pnpm start` via `server.mjs`) or from `apps/web` (`apps/web/scripts/run-next.mjs`).
-   - Next.js binds to Hostinger's `PORT` (`3000` locally) and proxies `/api/v1/*`, `/api/docs`, and `/uploads/*` to the internal Express API process (`127.0.0.1:${API_PORT}`) via Next.js rewrites while SSR requests use `API_INTERNAL_URL` over loopback.
-   - To disable the embedded API launcher (when running `apps/api` separately via PM2/Docker), set `DISABLE_EMBEDDED_API="true"`.
+3. `server.mjs` prepares Next.js (`apps/web`), mounts the Express app directly for `/api/*` and `/uploads/*`, serves Next.js for all other routes on `PORT` (`3000` default), and configures `API_INTERNAL_URL` over loopback for SSR.
 
 ### C. Separate Backend Deployment (`apps/api` on VPS / Separate Subdomain)
 1. Provision MySQL 8+ (e.g., Hostinger Remote MySQL). If your managed MySQL user cannot create shadow databases dynamically, set `SHADOW_DATABASE_URL` in `.env` during `prisma migrate dev`, and use `prisma migrate deploy` in production!
