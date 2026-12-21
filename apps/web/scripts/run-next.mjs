@@ -119,10 +119,12 @@ if (args[0] === 'build') {
 
   // If the build runs inside apps/web directly (e.g., Hostinger rootDirectory=apps/web),
   // ensure @lms/api is also built so same-domain runtime can boot the Express API alongside Next.js.
-  if (existsSync(resolve(apiDir, 'node_modules')) && !existsSync(apiDistEntry)) {
-    const prismaBin = require.resolve('prisma', { paths: [apiDir] });
-    const tscBin = require.resolve('typescript/bin/tsc', { paths: [apiDir, webDir] });
-    runOrExit([prismaBin, 'generate', '--schema=./prisma/schema.prisma'], apiDir);
+  const prismaCli = resolve(apiDir, 'node_modules/prisma/build/index.js');
+  if (existsSync(prismaCli) && !existsSync(apiDistEntry)) {
+    const tscBin = existsSync(resolve(apiDir, 'node_modules/typescript/bin/tsc'))
+      ? resolve(apiDir, 'node_modules/typescript/bin/tsc')
+      : require.resolve('typescript/bin/tsc', { paths: [apiDir, webDir] });
+    runOrExit([prismaCli, 'generate', '--schema=./prisma/schema.prisma'], apiDir);
     runOrExit([tscBin, '-p', 'tsconfig.build.json'], apiDir);
   }
 
