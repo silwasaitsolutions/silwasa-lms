@@ -22,6 +22,26 @@
     "db:migrate:deploy": "pnpm --filter @lms/api db:migrate:deploy",
     "db:seed": "pnpm --filter @lms/api db:seed"
   },
+  "dependencies": {
+    "@lms/shared": "workspace:*",
+    "@prisma/client": "6.19.3",
+    "bcryptjs": "^3.0.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.7",
+    "pdfkit": "^0.21.0",
+    "sanitize-html": "^2.18.2",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
+    "zod": "^3.24.2"
+  },
   "devDependencies": {
     "@types/node": "^22.13.10",
     "typescript": "^5.8.2"
