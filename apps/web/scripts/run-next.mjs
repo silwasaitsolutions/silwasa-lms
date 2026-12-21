@@ -118,9 +118,33 @@ if (args[0] === 'build') {
   }
 
   // If the build runs inside apps/web directly (e.g., Hostinger rootDirectory=apps/web),
-  // ensure @lms/api is also built so same-domain runtime can boot the Express API alongside Next.js.
+  // ensure @lms/api dependencies are installed and built so same-domain runtime can boot the Express API.
   const prismaCli = resolve(apiDir, 'node_modules/prisma/build/index.js');
-  if (existsSync(prismaCli) && !existsSync(apiDistEntry)) {
+  const apiExpressDir = resolve(apiDir, 'node_modules/express');
+  if (existsSync(resolve(apiDir, 'package.json')) && !existsSync(apiDistEntry)) {
+    if (!existsSync(prismaCli) || !existsSync(apiExpressDir)) {
+      const pnpmCmd = globalThis.process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+      const installResult = spawnSync(
+        pnpmCmd,
+        ['--filter', '@lms/api...', 'install', '--prod=false'],
+        {
+          cwd: repoRoot,
+          stdio: 'inherit',
+          shell: globalThis.process.platform === 'win32',
+          env: {
+            ...globalThis.process.env,
+            NODE_ENV: 'development',
+          },
+        },
+      );
+      if (installResult.error) {
+        throw installResult.error;
+      }
+      if ((installResult.status ?? 1) !== 0) {
+        globalThis.process.exit(installResult.status ?? 1);
+      }
+    }
+
     const tscBin = existsSync(resolve(apiDir, 'node_modules/typescript/bin/tsc'))
       ? resolve(apiDir, 'node_modules/typescript/bin/tsc')
       : require.resolve('typescript/bin/tsc', { paths: [apiDir, webDir] });

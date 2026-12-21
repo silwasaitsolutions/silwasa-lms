@@ -1,5 +1,18 @@
 import type { ApiResponse, PaginationMeta } from '@lms/shared';
 
+export function isSameDomainApi(): boolean {
+  if (process.env.API_INTERNAL_URL?.trim()) {
+    return true;
+  }
+  const publicApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+  const publicAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '');
+  return (
+    !publicApiUrl ||
+    publicApiUrl.startsWith('/') ||
+    Boolean(publicAppUrl && publicApiUrl.startsWith(`${publicAppUrl}/`))
+  );
+}
+
 export function getApiBaseUrl(): string {
   const publicApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
   const publicAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '');

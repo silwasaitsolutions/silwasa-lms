@@ -14,6 +14,7 @@ type EmbeddedApiState = {
   bootPromise: Promise<EmbeddedApiResult> | null;
   lastError: string | null;
   port: number | null;
+  exitHookRegistered: boolean;
 };
 
 const globalState = globalThis as typeof globalThis & {
@@ -27,6 +28,7 @@ function getState(): EmbeddedApiState {
       bootPromise: null,
       lastError: null,
       port: null,
+      exitHookRegistered: false,
     };
   }
   return globalState.__lmsEmbeddedApiState;
@@ -158,11 +160,14 @@ export async function ensureEmbeddedApiRunning(): Promise<EmbeddedApiResult> {
       },
     });
     state.child = child;
-    process.once('exit', () => {
-      if (state.child && state.child.exitCode === null) {
-        state.child.kill('SIGTERM');
-      }
-    });
+    if (!state.exitHookRegistered) {
+      state.exitHookRegistered = true;
+      process.once('exit', () => {
+        if (state.child && state.child.exitCode === null) {
+          state.child.kill('SIGTERM');
+        }
+      });
+    }
 
     const errorChunks: string[] = [];
     const appendOutput = (chunk: Buffer, isErr: boolean) => {
