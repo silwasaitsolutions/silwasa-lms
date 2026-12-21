@@ -15,7 +15,8 @@ out/
 *.tsbuildinfo
 
 # Uploads & Logs
-uploads/
+/uploads/
+apps/api/uploads/
 logs/
 *.log
 
