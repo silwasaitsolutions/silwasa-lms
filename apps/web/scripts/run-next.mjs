@@ -111,45 +111,62 @@ function isApiPath(reqUrl = '/') {
   );
 }
 
+function createCleanPnpmEnv(nodeEnv) {
+  const clean = {};
+  for (const [key, value] of Object.entries(globalThis.process.env)) {
+    if (
+      key === 'INIT_CWD' ||
+      key === 'PNPM_PACKAGE_NAME' ||
+      key.startsWith('npm_package_') ||
+      key.startsWith('npm_config_')
+    ) {
+      continue;
+    }
+    clean[key] = value;
+  }
+  clean.NODE_ENV = nodeEnv;
+  return clean;
+}
+
+function runPnpmOrExit(pnpmArgs, cwd, nodeEnv = 'production') {
+  const pnpmCmd = globalThis.process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+  const result = spawnSync(pnpmCmd, pnpmArgs, {
+    cwd,
+    stdio: 'inherit',
+    shell: globalThis.process.platform === 'win32',
+    env: createCleanPnpmEnv(nodeEnv),
+  });
+  if (result.error) {
+    throw result.error;
+  }
+  if ((result.status ?? 1) !== 0) {
+    globalThis.process.exit(result.status ?? 1);
+  }
+}
+
 if (args[0] === 'build') {
   if (!existsSync(sharedDistEntry)) {
     const tsupBin = require.resolve('tsup/dist/cli-default.js', { paths: [sharedDir, webDir] });
     runOrExit([tsupBin, 'src/index.ts', '--format', 'esm,cjs', '--dts', '--clean'], sharedDir);
   }
 
-  // If the build runs inside apps/web directly (e.g., Hostinger rootDirectory=apps/web),
-  // ensure @lms/api dependencies are installed and built so same-domain runtime can boot the Express API.
-  const prismaCli = resolve(apiDir, 'node_modules/prisma/build/index.js');
+  // If the build runs inside apps/web directly (e.g., Hostinger rootDirectory=apps/web where
+  // initial `pnpm install` only scoped @lms/web + @lms/shared), install and build @lms/api across
+  // the full workspace so same-domain runtime can boot Express alongside Next.js.
+  const apiPrismaBin = resolve(apiDir, 'node_modules/.bin/prisma');
   const apiExpressDir = resolve(apiDir, 'node_modules/express');
+  const apiClientDir = resolve(apiDir, 'node_modules/@prisma/client');
   if (existsSync(resolve(apiDir, 'package.json')) && !existsSync(apiDistEntry)) {
-    if (!existsSync(prismaCli) || !existsSync(apiExpressDir)) {
-      const pnpmCmd = globalThis.process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
-      const installResult = spawnSync(
-        pnpmCmd,
-        ['--filter', '@lms/api...', 'install', '--prod=false'],
-        {
-          cwd: repoRoot,
-          stdio: 'inherit',
-          shell: globalThis.process.platform === 'win32',
-          env: {
-            ...globalThis.process.env,
-            NODE_ENV: 'development',
-          },
-        },
-      );
-      if (installResult.error) {
-        throw installResult.error;
-      }
-      if ((installResult.status ?? 1) !== 0) {
-        globalThis.process.exit(installResult.status ?? 1);
-      }
+    if (!existsSync(apiPrismaBin) || !existsSync(apiExpressDir) || !existsSync(apiClientDir)) {
+      runPnpmOrExit(['install', '--prod=false'], repoRoot, 'development');
     }
 
-    const tscBin = existsSync(resolve(apiDir, 'node_modules/typescript/bin/tsc'))
-      ? resolve(apiDir, 'node_modules/typescript/bin/tsc')
-      : require.resolve('typescript/bin/tsc', { paths: [apiDir, webDir] });
-    runOrExit([prismaCli, 'generate', '--schema=./prisma/schema.prisma'], apiDir);
-    runOrExit([tscBin, '-p', 'tsconfig.build.json'], apiDir);
+    runPnpmOrExit(['--filter', '@lms/api', 'db:generate'], repoRoot, 'production');
+    runPnpmOrExit(
+      ['--filter', '@lms/api', 'exec', 'tsc', '-p', 'tsconfig.build.json'],
+      repoRoot,
+      'production',
+    );
   }
 
   const nextBin = require.resolve('next/dist/bin/next');
