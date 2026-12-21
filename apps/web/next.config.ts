@@ -26,10 +26,6 @@ const nextConfig: NextConfig = {
     const apiOrigin = rawInternal.replace(/\/api\/v1\/?$/, '');
     return [
       {
-        source: '/api/v1/:path*',
-        destination: `${apiOrigin}/api/v1/:path*`,
-      },
-      {
         source: '/api/docs',
         destination: `${apiOrigin}/api/docs`,
       },

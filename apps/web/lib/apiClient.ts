@@ -2,19 +2,30 @@ import type { ApiResponse, PaginationMeta } from '@lms/shared';
 
 export function getApiBaseUrl(): string {
   const publicApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+  const publicAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '');
 
   if (typeof window === 'undefined') {
     const internalUrl = process.env.API_INTERNAL_URL?.trim().replace(/\/+$/, '');
     if (internalUrl) {
       return internalUrl;
     }
-    if (publicApiUrl && /^https?:\/\//i.test(publicApiUrl)) {
+    const isSameDomain =
+      !publicApiUrl ||
+      publicApiUrl.startsWith('/') ||
+      (publicAppUrl && publicApiUrl.startsWith(`${publicAppUrl}/`));
+
+    if (!isSameDomain && publicApiUrl && /^https?:\/\//i.test(publicApiUrl)) {
       return publicApiUrl;
     }
-    return `http://127.0.0.1:${process.env.API_PORT || '4000'}/api/v1`;
+
+    const publicPort = process.env.PORT || '3000';
+    let apiPort = process.env.API_PORT || '4000';
+    if (apiPort === publicPort) {
+      apiPort = String(Number(publicPort) + 1);
+    }
+    return `http://127.0.0.1:${apiPort}/api/v1`;
   }
 
-  const publicAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '');
   if (publicApiUrl) {
     // When frontend and API share the same origin, use a relative /api/v1 path so any domain/alias works cleanly.
     if (publicAppUrl && publicApiUrl.startsWith(`${publicAppUrl}/`)) {
@@ -127,7 +138,24 @@ export async function apiRequestWithMeta<T>(
     }
   }
 
-  const payload = (await response.json()) as ApiResponse<T>;
+  const rawText = await response.text();
+  let payload: ApiResponse<T> | null = null;
+  if (rawText) {
+    try {
+      payload = JSON.parse(rawText) as ApiResponse<T>;
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (!payload) {
+    throw new ApiClientError(
+      `API returned HTTP ${response.status}: ${rawText.slice(0, 140) || 'Empty response'}`,
+      response.status,
+      'INVALID_API_RESPONSE',
+    );
+  }
+
   if (!response.ok || !payload.success) {
     const errorMessage = payload.success ? 'Request failed' : payload.message;
     const errorCode = payload.success ? 'REQUEST_FAILED' : payload.code;
