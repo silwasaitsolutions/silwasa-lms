@@ -1,6 +1,48 @@
 import type { ApiResponse, PaginationMeta } from '@lms/shared';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+export function getApiBaseUrl(): string {
+  const publicApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+
+  if (typeof window === 'undefined') {
+    const internalUrl = process.env.API_INTERNAL_URL?.trim().replace(/\/+$/, '');
+    if (internalUrl) {
+      return internalUrl;
+    }
+    if (publicApiUrl && /^https?:\/\//i.test(publicApiUrl)) {
+      return publicApiUrl;
+    }
+    return `http://127.0.0.1:${process.env.API_PORT || '4000'}/api/v1`;
+  }
+
+  const publicAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '');
+  if (publicApiUrl) {
+    // When frontend and API share the same origin, use a relative /api/v1 path so any domain/alias works cleanly.
+    if (publicAppUrl && publicApiUrl.startsWith(`${publicAppUrl}/`)) {
+      return publicApiUrl.slice(publicAppUrl.length);
+    }
+    return publicApiUrl;
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    return '/api/v1';
+  }
+
+  return 'http://localhost:4000/api/v1';
+}
+
+export function getPublicApiBaseUrl(): string {
+  const base = getApiBaseUrl();
+  if (base.startsWith('/')) {
+    if (typeof window !== 'undefined') {
+      return `${window.location.origin}${base}`;
+    }
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, '');
+    if (appUrl) {
+      return `${appUrl}${base}`;
+    }
+  }
+  return base;
+}
 
 export class ApiClientError extends Error {
   public readonly statusCode: number;
@@ -33,7 +75,7 @@ let inFlightRefresh: Promise<boolean> | null = null;
 async function attemptTokenRefresh(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   if (!inFlightRefresh) {
-    inFlightRefresh = fetch(`${API_BASE_URL}/auth/refresh`, {
+    inFlightRefresh = fetch(`${getApiBaseUrl()}/auth/refresh`, {
       method: 'POST',
       credentials: 'include',
     })
@@ -55,7 +97,7 @@ export async function apiRequestWithMeta<T>(
   const csrfToken = isMutating ? readCookie('lms_csrf_token') : null;
   const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
 
-  const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  const url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
   const buildHeaders = (token: string | null) => ({
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { 'X-CSRF-Token': token } : {}),

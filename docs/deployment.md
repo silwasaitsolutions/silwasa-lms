@@ -61,7 +61,23 @@ pnpm test:e2e    # Playwright Chromium browser test suite
    - `NEXT_PUBLIC_APP_URL=https://yourdomain.com`
    - `NEXT_PUBLIC_API_URL=https://api.yourdomain.com/api/v1`
 
-### B. Backend on Hostinger / VPS / Node.js Hosting (`apps/api`)
+### B. Same-Domain Single-Server Deployment (e.g., Hostinger Node.js Web App)
+You can run **both** the Next.js frontend (`apps/web`) and Express REST API (`apps/api`) on the **exact same domain**:
+1. In Hostinger, configure your MySQL database and set environment variables (for example on `https://yourdomain.com`):
+   - `NODE_ENV="production"`
+   - `DATABASE_URL="mysql://..."`
+   - `API_PORT="4000"`
+   - `API_URL="https://yourdomain.com"`
+   - `NEXT_PUBLIC_APP_URL="https://yourdomain.com"`
+   - `NEXT_PUBLIC_API_URL="https://yourdomain.com/api/v1"`
+   - `FRONTEND_URL="https://yourdomain.com"`
+   - `CORS_ORIGINS="https://yourdomain.com"`
+   - Strong random `SESSION_SECRET`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, and 64-hex `ENCRYPTION_KEY`.
+2. Build and start either from the repository root (`pnpm build` + `pnpm start` via `server.mjs`) or from `apps/web` (`apps/web/scripts/run-next.mjs`).
+   - Next.js binds to Hostinger's `PORT` (`3000` locally) and proxies `/api/v1/*`, `/api/docs`, and `/uploads/*` to the internal Express API process (`127.0.0.1:${API_PORT}`) via Next.js rewrites while SSR requests use `API_INTERNAL_URL` over loopback.
+   - To disable the embedded API launcher (when running `apps/api` separately via PM2/Docker), set `DISABLE_EMBEDDED_API="true"`.
+
+### C. Separate Backend Deployment (`apps/api` on VPS / Separate Subdomain)
 1. Provision MySQL 8+ (e.g., Hostinger Remote MySQL). If your managed MySQL user cannot create shadow databases dynamically, set `SHADOW_DATABASE_URL` in `.env` during `prisma migrate dev`, and use `prisma migrate deploy` in production!
 2. Build packages:
    ```bash

@@ -6,9 +6,15 @@ import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { sendError } from '../utils/apiResponse.js';
 
-const allowedOrigins = env.CORS_ORIGINS.split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = Array.from(
+  new Set([
+    ...env.CORS_ORIGINS.split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+    env.FRONTEND_URL.trim(),
+    env.API_URL.trim(),
+  ]),
+);
 
 export function requestIdMiddleware(_req: Request, res: Response, next: NextFunction): void {
   const requestId = crypto.randomUUID();

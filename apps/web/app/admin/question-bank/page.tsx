@@ -18,6 +18,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { getApiBaseUrl } from '@/lib/apiClient';
 import { fetchAdminSubjects } from '@/services/courses.service';
 import {
   createAdminQuestion,
@@ -25,8 +26,6 @@ import {
   fetchAdminQuestions,
   importQuestionsCsv,
 } from '@/services/exams.service';
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
 
 export default function AdminQuestionBankPage() {
   const queryClient = useQueryClient();
@@ -226,7 +225,7 @@ export default function AdminQuestionBankPage() {
                 CSV Template
               </Button>
               <Button asChild size="sm" variant="outline">
-                <a href={`${API_BASE}/admin/questions/export-csv`} target="_blank" rel="noreferrer">
+                <a href={`${getApiBaseUrl()}/admin/questions/export-csv`} target="_blank" rel="noreferrer">
                   <Download className="h-4 w-4" />
                   Export CSV
                 </a>

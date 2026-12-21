@@ -15,7 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ApiClientError } from '@/lib/apiClient';
+import { ApiClientError, getPublicApiBaseUrl } from '@/lib/apiClient';
 import { paymentsService } from '@/services/payments.service';
 
 type FieldMeta = {
@@ -124,7 +124,7 @@ export default function AdminPaymentGatewaysPage() {
   });
 
   const def = GATEWAY_DEFINITIONS[activeProvider];
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+  const apiBase = getPublicApiBaseUrl();
   const webhookUrl = `${apiBase}/webhooks/payments/${activeProvider}`;
 
   return (

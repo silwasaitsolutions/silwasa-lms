@@ -1,51 +1,289 @@
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import http from 'node:http';
+import net from 'node:net';
 
 const require = createRequire(import.meta.url);
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const webDir = resolve(scriptDir, '..');
-const sharedDistEntry = resolve(webDir, '../../packages/shared/dist/index.js');
-const sharedDir = resolve(webDir, '../../packages/shared');
+const repoRoot = resolve(webDir, '../..');
+const sharedDir = resolve(repoRoot, 'packages/shared');
+const sharedDistEntry = resolve(sharedDir, 'dist/index.js');
+const apiDir = resolve(repoRoot, 'apps/api');
+const apiDistEntry = resolve(apiDir, 'dist/server.js');
 const args = globalThis.process.argv.slice(2);
 
-if (args[0] === 'build' && !existsSync(sharedDistEntry)) {
-  const tsupBin = require.resolve('tsup/dist/cli-default.js', { paths: [sharedDir, webDir] });
-  const sharedBuild = spawnSync(
-    globalThis.process.execPath,
-    [tsupBin, 'src/index.ts', '--format', 'esm,cjs', '--dts', '--clean'],
-    {
-      cwd: sharedDir,
-      stdio: 'inherit',
-      env: { ...globalThis.process.env },
-    },
-  );
-  if ((sharedBuild.status ?? 1) !== 0) {
-    globalThis.process.exit(sharedBuild.status ?? 1);
+function runOrExit(cmdArgs, cwd) {
+  const result = spawnSync(globalThis.process.execPath, cmdArgs, {
+    cwd,
+    stdio: 'inherit',
+    env: { ...globalThis.process.env },
+  });
+  if (result.error) {
+    throw result.error;
+  }
+  if ((result.status ?? 1) !== 0) {
+    globalThis.process.exit(result.status ?? 1);
   }
 }
 
-const nextArgs = [...args];
-if (nextArgs[0] === 'start' && !nextArgs.includes('-p') && !nextArgs.includes('--port')) {
-  nextArgs.push('--port', globalThis.process.env.PORT || '3000');
+function isPortOpen(port, host = '127.0.0.1') {
+  return new Promise((resolvePromise) => {
+    const socket = net.createConnection({ port: Number(port), host });
+    const done = (open) => {
+      socket.destroy();
+      resolvePromise(open);
+    };
+    socket.setTimeout(300);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+}
+
+function getFreePort(host = '127.0.0.1') {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', rejectPromise);
+    srv.listen(0, host, () => {
+      const addr = srv.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      srv.close(() => resolvePromise(port));
+    });
+  });
+}
+
+async function waitForPort(port, child, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (child && child.exitCode !== null) {
+      return false;
+    }
+    if (await isPortOpen(port)) {
+      return true;
+    }
+    await new Promise((r) => globalThis.setTimeout(r, 150));
+  }
+  return false;
+}
+
+function extractFlagPort(argv) {
+  for (let i = 0; i < argv.length; i += 1) {
+    if ((argv[i] === '-p' || argv[i] === '--port') && argv[i + 1]) {
+      return argv[i + 1];
+    }
+    if (argv[i].startsWith('--port=')) {
+      return argv[i].slice('--port='.length);
+    }
+  }
+  return null;
+}
+
+function stripPortFlags(argv) {
+  const cleaned = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    if ((argv[i] === '-p' || argv[i] === '--port') && argv[i + 1]) {
+      i += 1;
+      continue;
+    }
+    if (argv[i].startsWith('--port=')) {
+      continue;
+    }
+    cleaned.push(argv[i]);
+  }
+  return cleaned;
+}
+
+function isApiPath(reqUrl = '/') {
+  const pathname = reqUrl.split('?')[0];
+  return (
+    pathname === '/api/v1' ||
+    pathname.startsWith('/api/v1/') ||
+    pathname === '/api/docs' ||
+    pathname.startsWith('/api/docs/') ||
+    pathname === '/api/docs.json' ||
+    pathname === '/uploads' ||
+    pathname.startsWith('/uploads/')
+  );
+}
+
+if (args[0] === 'build') {
+  if (!existsSync(sharedDistEntry)) {
+    const tsupBin = require.resolve('tsup/dist/cli-default.js', { paths: [sharedDir, webDir] });
+    runOrExit([tsupBin, 'src/index.ts', '--format', 'esm,cjs', '--dts', '--clean'], sharedDir);
+  }
+
+  // If the build runs inside apps/web directly (e.g., Hostinger rootDirectory=apps/web),
+  // ensure @lms/api is also built so same-domain runtime can boot the Express API alongside Next.js.
+  if (existsSync(resolve(apiDir, 'node_modules')) && !existsSync(apiDistEntry)) {
+    const prismaBin = require.resolve('prisma', { paths: [apiDir] });
+    const tscBin = require.resolve('typescript/bin/tsc', { paths: [apiDir, webDir] });
+    runOrExit([prismaBin, 'generate', '--schema=./prisma/schema.prisma'], apiDir);
+    runOrExit([tscBin, '-p', 'tsconfig.build.json'], apiDir);
+  }
+
+  const nextBin = require.resolve('next/dist/bin/next');
+  const buildResult = spawnSync(globalThis.process.execPath, [nextBin, ...args], {
+    cwd: webDir,
+    stdio: 'inherit',
+    env: {
+      ...globalThis.process.env,
+      NODE_ENV: 'production',
+    },
+  });
+  if (buildResult.error) {
+    throw buildResult.error;
+  }
+  globalThis.process.exit(buildResult.status ?? 1);
 }
 
 const nextBin = require.resolve('next/dist/bin/next');
+const publicPort = Number(extractFlagPort(args) || globalThis.process.env.PORT || '3000');
+const hasDbConfig =
+  Boolean(globalThis.process.env.DATABASE_URL?.trim()) || existsSync(resolve(apiDir, '.env'));
 
-// Next.js production builds and servers crash during static prerendering (/404, App Router hooks)
-// when a hosting environment injects NODE_ENV=development into the build container.
-const result = spawnSync(globalThis.process.execPath, [nextBin, ...nextArgs], {
-  stdio: 'inherit',
-  env: {
-    ...globalThis.process.env,
-    NODE_ENV: 'production',
-  },
-});
+const shouldRunUnifiedGateway =
+  args[0] === 'start' &&
+  globalThis.process.env.DISABLE_EMBEDDED_API !== 'true' &&
+  existsSync(apiDistEntry) &&
+  hasDbConfig;
 
-if (result.error) {
-  throw result.error;
+if (!shouldRunUnifiedGateway) {
+  const standaloneArgs = [...args];
+  if (
+    standaloneArgs[0] === 'start' &&
+    !standaloneArgs.includes('-p') &&
+    !standaloneArgs.includes('--port')
+  ) {
+    standaloneArgs.push('--port', String(publicPort));
+  }
+
+  // Next.js production builds and servers crash during static prerendering (/404, App Router hooks)
+  // when a hosting environment injects NODE_ENV=development into the build container.
+  const child = spawn(globalThis.process.execPath, [nextBin, ...standaloneArgs], {
+    cwd: webDir,
+    stdio: 'inherit',
+    env: {
+      ...globalThis.process.env,
+      NODE_ENV: 'production',
+    },
+  });
+  child.on('exit', (code) => globalThis.process.exit(code ?? 0));
+  globalThis.process.on('SIGINT', () => child.kill('SIGINT'));
+  globalThis.process.on('SIGTERM', () => child.kill('SIGTERM'));
+} else {
+  let internalApiPort = Number(globalThis.process.env.API_PORT || '4000');
+  if (!internalApiPort || internalApiPort === publicPort) {
+    internalApiPort = await getFreePort();
+  }
+  const internalWebPort = await getFreePort();
+
+  let apiChild = null;
+  if (!(await isPortOpen(internalApiPort))) {
+    apiChild = spawn(globalThis.process.execPath, [apiDistEntry], {
+      cwd: apiDir,
+      stdio: 'inherit',
+      env: {
+        ...globalThis.process.env,
+        NODE_ENV: 'production',
+        API_PORT: String(internalApiPort),
+      },
+    });
+    const apiReady = await waitForPort(internalApiPort, apiChild, 15000);
+    if (!apiReady && apiChild.exitCode !== null) {
+      globalThis.console.error(
+        `[lms] Embedded API process exited early with code ${apiChild.exitCode}.`,
+      );
+    }
+  }
+
+  const nextStartArgs = [...stripPortFlags(args), '-H', '127.0.0.1', '-p', String(internalWebPort)];
+  const apiInternalUrl =
+    globalThis.process.env.API_INTERNAL_URL || `http://127.0.0.1:${internalApiPort}/api/v1`;
+
+  const nextChild = spawn(globalThis.process.execPath, [nextBin, ...nextStartArgs], {
+    cwd: webDir,
+    stdio: 'inherit',
+    env: {
+      ...globalThis.process.env,
+      NODE_ENV: 'production',
+      API_INTERNAL_URL: apiInternalUrl,
+    },
+  });
+
+  const webReady = await waitForPort(internalWebPort, nextChild, 15000);
+  if (!webReady) {
+    globalThis.console.error('[lms] Next.js server failed to become ready.');
+    if (apiChild && apiChild.exitCode === null) apiChild.kill('SIGTERM');
+    if (nextChild.exitCode === null) nextChild.kill('SIGTERM');
+    globalThis.process.exit(1);
+  }
+
+  const gateway = http.createServer((req, res) => {
+    const targetPort = isApiPath(req.url) ? internalApiPort : internalWebPort;
+    const headers = { ...req.headers };
+    if (!headers['x-forwarded-host'] && headers.host) {
+      headers['x-forwarded-host'] = headers.host;
+    }
+    if (!headers['x-forwarded-proto']) {
+      headers['x-forwarded-proto'] = 'http';
+    }
+
+    const proxyReq = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: targetPort,
+        path: req.url,
+        method: req.method,
+        headers,
+      },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers);
+        proxyRes.pipe(res);
+      },
+    );
+
+    proxyReq.on('error', (err) => {
+      if (!res.headersSent) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+      }
+      res.end(
+        JSON.stringify({
+          success: false,
+          message: 'Upstream service unavailable',
+          code: 'BAD_GATEWAY',
+          detail: err.message,
+        }),
+      );
+    });
+
+    req.pipe(proxyReq);
+  });
+
+  gateway.listen(publicPort, '0.0.0.0', () => {
+    globalThis.console.log(
+      `[lms] Unified same-domain gateway listening on port ${publicPort} (web -> 127.0.0.1:${internalWebPort}, api -> 127.0.0.1:${internalApiPort})`,
+    );
+  });
+
+  let shuttingDown = false;
+  function shutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    gateway.close();
+    if (apiChild && apiChild.exitCode === null) apiChild.kill(signal);
+    if (nextChild && nextChild.exitCode === null) nextChild.kill(signal);
+  }
+
+  globalThis.process.on('SIGINT', () => shutdown('SIGINT'));
+  globalThis.process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+  nextChild.on('exit', (code) => {
+    shutdown('SIGTERM');
+    globalThis.process.exit(code ?? 0);
+  });
 }
-
-globalThis.process.exit(result.status ?? 1);

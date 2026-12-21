@@ -12,6 +12,7 @@
     "dev:web": "pnpm --filter @lms/web dev",
     "dev:api": "pnpm --filter @lms/api dev",
     "build": "pnpm --filter @lms/shared build && pnpm --filter @lms/api build && pnpm --filter @lms/web build",
+    "start": "node server.mjs",
     "lint": "pnpm --filter @lms/shared lint && pnpm --filter @lms/api lint && pnpm --filter @lms/web lint",
     "typecheck": "pnpm --filter @lms/shared typecheck && pnpm --filter @lms/api typecheck && pnpm --filter @lms/web typecheck",
     "test": "pnpm --filter @lms/shared test && pnpm --filter @lms/api test && pnpm --filter @lms/web test",

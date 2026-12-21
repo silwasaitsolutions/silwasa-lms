@@ -8,9 +8,7 @@ import type {
   ReportDatasetType,
   ReportExportFormat,
 } from '@lms/shared';
-import { apiRequest, apiRequestWithMeta } from '@/lib/apiClient';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+import { apiRequest, apiRequestWithMeta, getApiBaseUrl } from '@/lib/apiClient';
 
 export const phase9Service = {
   getAnalyticsReport: (startDate?: string, endDate?: string) => {
@@ -34,7 +32,7 @@ export const phase9Service = {
     if (params.startDate) qs.set('startDate', params.startDate);
     if (params.endDate) qs.set('endDate', params.endDate);
 
-    const res = await fetch(`${API_BASE_URL}/admin/reports/export?${qs.toString()}`, {
+    const res = await fetch(`${getApiBaseUrl()}/admin/reports/export?${qs.toString()}`, {
       method: 'GET',
       credentials: 'include',
     });
