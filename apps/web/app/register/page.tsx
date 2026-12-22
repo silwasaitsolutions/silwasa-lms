@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerStudentSchema } from '@lms/shared';
 import type { z } from 'zod';
-import { UserPlus, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { UserPlus, ArrowLeft, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { registerStudent } from '@/services/auth.service';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,8 @@ type RegisterFormValues = z.infer<typeof registerStudentSchema>;
 export default function RegisterPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const {
     register,
@@ -96,21 +98,21 @@ export default function RegisterPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="fullName">Full Name *</Label>
-                    <Input id="fullName" {...register('fullName')} />
+                    <Input id="fullName" placeholder="Your Full Name" {...register('fullName')} />
                     {errors.fullName ? (
                       <p className="text-xs text-destructive">{errors.fullName.message}</p>
                     ) : null}
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="email">Email Address *</Label>
-                    <Input id="email" type="email" {...register('email')} />
+                    <Input id="email" type="email" placeholder="Email Id" {...register('email')} />
                     {errors.email ? (
                       <p className="text-xs text-destructive">{errors.email.message}</p>
                     ) : null}
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="phone">Phone Number *</Label>
-                    <Input id="phone" placeholder="+91 9876543210" {...register('phone')} />
+                    <Input id="phone" placeholder="+1 9876543210" {...register('phone')} />
                     {errors.phone ? (
                       <p className="text-xs text-destructive">{errors.phone.message}</p>
                     ) : null}
@@ -131,7 +133,7 @@ export default function RegisterPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="board">Board / Exam Track *</Label>
-                    <Input id="board" placeholder="e.g. CBSE / State / UPSC" {...register('board')} />
+                    <Input id="board" placeholder="Enter Your Board Name" {...register('board')} />
                     {errors.board ? (
                       <p className="text-xs text-destructive">{errors.board.message}</p>
                     ) : null}
@@ -152,14 +154,50 @@ export default function RegisterPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="password">Password *</Label>
-                    <Input id="password" type="password" {...register('password')} />
+                    <div className="relative">
+                      <Input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        className="pr-10"
+                        {...register('password')}
+                      />
+                      <button
+                        type="button"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
                     {errors.password ? (
                       <p className="text-xs text-destructive">{errors.password.message}</p>
                     ) : null}
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="confirmPassword">Confirm Password *</Label>
-                    <Input id="confirmPassword" type="password" {...register('confirmPassword')} />
+                    <div className="relative">
+                      <Input
+                        id="confirmPassword"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        className="pr-10"
+                        {...register('confirmPassword')}
+                      />
+                      <button
+                        type="button"
+                        aria-label={
+                          showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
+                        }
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
                     {errors.confirmPassword ? (
                       <p className="text-xs text-destructive">{errors.confirmPassword.message}</p>
                     ) : null}
